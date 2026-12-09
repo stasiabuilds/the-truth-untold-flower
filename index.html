@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#020204">
+<title>The Truth Untold — A Flower That Remembers</title>
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#020204;color:#f5f4fb}
+body{font-family:Georgia,"Times New Roman",serif}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+.intro{position:fixed;z-index:3;inset:0;display:grid;place-items:center;pointer-events:none}
+.play{
+ pointer-events:auto;width:82px;height:82px;border-radius:50%;
+ border:1px solid rgba(245,245,255,.7);background:rgba(12,13,22,.42);
+ color:#fff;backdrop-filter:blur(8px);cursor:pointer;
+ display:grid;place-items:center;font:12px Arial,sans-serif;letter-spacing:.18em;
+ box-shadow:0 0 34px rgba(210,222,255,.18),inset 0 0 22px rgba(255,255,255,.08);
+ transition:transform .35s,background .35s,opacity .5s;
+}
+.play:hover{transform:scale(1.08);background:rgba(225,232,255,.16)}
+.play:focus-visible{outline:2px solid white;outline-offset:5px}
+.play.playing{opacity:0;pointer-events:none;transform:scale(.8)}
+.caption{position:fixed;z-index:2;left:0;right:0;top:7vh;text-align:center;pointer-events:none}
+h1{font-weight:400;font-size:clamp(14px,2.2vw,21px);letter-spacing:.24em;margin:0 0 9px}
+.subtitle{font:9px Arial,sans-serif;letter-spacing:.3em;text-transform:uppercase;color:#aaa9b8;margin:0}
+.status{position:fixed;z-index:4;bottom:18px;left:0;right:0;text-align:center;color:#777585;font:10px Arial,sans-serif;letter-spacing:.08em;pointer-events:none}
+.error{color:#e8cbd4}
+audio{display:none}
+@media(max-height:560px){.caption{top:3vh}.status{bottom:8px}.play{width:68px;height:68px}}
+</style>
+</head>
+<body>
+<canvas id="scene" aria-label="Uma flor branca etérea animada"></canvas>
+<header class="caption">
+  <h1>THE TRUTH UNTOLD</h1>
+  <p class="subtitle">A flower that remembers</p>
+</header>
+<div class="intro">
+  <button class="play" id="playBtn" type="button" aria-label="Reproduzir música">PLAY</button>
+</div>
+<p class="status" id="status">APERTE PLAY PARA COMEÇAR</p>
+<audio id="music" src="the-truth-untold.mp3" preload="auto" loop></audio>
+<script>
+(() => {
+ const canvas=document.getElementById('scene'),ctx=canvas.getContext('2d');
+ const audio=document.getElementById('music'),playBtn=document.getElementById('playBtn'),status=document.getElementById('status');
+ let W=0,H=0,cx=0,cy=0,audioCtx,analyser,source,freq;
+ let bass=0,mid=0,high=0,beat=0,lastBass=0,particles=[],petals=[];
+ const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+ function resize(){
+  const dpr=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;
+  canvas.width=Math.floor(W*dpr);canvas.height=Math.floor(H*dpr);
+  ctx.setTransform(dpr,0,0,dpr,0,0);cx=W/2;cy=H*.49;
+ }
+ addEventListener('resize',resize);resize();
+ function initAudio(){
+  if(audioCtx)return;
+  audioCtx=new(window.AudioContext||window.webkitAudioContext)();
+  analyser=audioCtx.createAnalyser();analyser.fftSize=2048;analyser.smoothingTimeConstant=.8;
+  freq=new Uint8Array(analyser.frequencyBinCount);
+  source=audioCtx.createMediaElementSource(audio);source.connect(analyser);analyser.connect(audioCtx.destination);
+ }
+ function avg(lo,hi){
+  if(!analyser)return 0;
+  const ny=audioCtx.sampleRate/2,a=Math.floor(lo/ny*freq.length),b=Math.min(freq.length-1,Math.ceil(hi/ny*freq.length));
+  let s=0,n=0;for(let i=a;i<=b;i++){s+=freq[i];n++}return n?s/n/255:0;
+ }
+ playBtn.addEventListener('click',async()=>{
+  try{
+   initAudio();if(audioCtx.state==='suspended')await audioCtx.resume();
+   await audio.play();playBtn.classList.add('playing');status.textContent='THE FLOWER REMEMBERS';
+  }catch(e){
+   status.textContent='NÃO FOI POSSÍVEL TOCAR. CONFIRA O ARQUIVO DE ÁUDIO.';
+   status.classList.add('error');playBtn.classList.remove('playing');
+  }
+ });
+ audio.addEventListener('error',()=>{status.textContent='ÁUDIO NÃO ENCONTRADO: adicione the-truth-untold.mp3 à pasta do site.';status.classList.add('error')});
+ audio.addEventListener('pause',()=>{playBtn.classList.remove('playing');if(!audio.ended)status.textContent='PAUSADO'});
+ function particle(power){
+  const a=Math.random()*Math.PI*2,r=35+Math.random()*115;
+  particles.push({x:cx+Math.cos(a)*r,y:cy+Math.sin(a)*r,vx:Math.cos(a)*(.15+power*1.4)+(Math.random()-.5)*.5,vy:Math.sin(a)*(.15+power*1.4)-Math.random()*.4,life:1,size:.6+Math.random()*2});
+ }
+ function petal(angle,len,width,open,alpha,t){
+  ctx.save();ctx.translate(cx,cy);ctx.rotate(angle);ctx.globalAlpha=alpha;
+  const tip=-len*open,g=ctx.createLinearGradient(0,0,0,tip);
+  g.addColorStop(0,'rgba(255,255,255,.94)');g.addColorStop(.42,'rgba(230,235,255,.58)');g.addColorStop(1,'rgba(170,184,220,.05)');
+  ctx.fillStyle=g;ctx.shadowColor='rgba(220,230,255,.55)';ctx.shadowBlur=12+high*22+beat*9;
+  ctx.beginPath();ctx.moveTo(0,0);ctx.bezierCurveTo(-width*open,-len*.28,-width*.9,tip*.78,0,tip);ctx.bezierCurveTo(width*.9,tip*.78,width*open,-len*.28,0,0);ctx.fill();
+  ctx.strokeStyle='rgba(255,255,255,.23)';ctx.lineWidth=.7;ctx.beginPath();ctx.moveTo(0,-4);ctx.quadraticCurveTo(width*.1,tip*.55,0,tip);ctx.stroke();ctx.restore();
+ }
+ function flower(t){
+  const pulse=1+beat*.16+bass*.09,open=.78+mid*.55+beat*.2;
+  const halo=ctx.createRadialGradient(cx,cy,3,cx,cy,220+bass*85);
+  halo.addColorStop(0,`rgba(205,215,255,${.09+bass*.13})`);halo.addColorStop(1,'rgba(90,100,150,0)');
+  ctx.fillStyle=halo;ctx.fillRect(0,0,W,H);
+  const layers=[{n:11,len:145,w:36,r:0,a:.72},{n:9,len:112,w:31,r:.18,a:.82},{n:7,len:78,w:25,r:.38,a:.95}];
+  layers.forEach((l,k)=>{for(let i=0;i<l.n;i++){
+   const a=Math.PI*2*i/l.n+l.r+Math.sin(t*.00035+i)*.018;
+   petal(a,l.len*pulse*(1+Math.sin(t*.0008+i*.7+k)*.025),l.w,open*(1+k*.04),l.a,t);
+  }});
+  ctx.save();ctx.translate(cx,cy);const r=12+bass*15+beat*7;
+  const core=ctx.createRadialGradient(0,0,1,0,0,r*2.5);
+  core.addColorStop(0,'rgba(255,255,255,.98)');core.addColorStop(.25,'rgba(238,242,255,.72)');core.addColorStop(1,'rgba(190,205,255,0)');
+  ctx.fillStyle=core;ctx.beginPath();ctx.arc(0,0,r*2.5,0,Math.PI*2);ctx.fill();
+  for(let i=0;i<18;i++){const a=i*Math.PI*2/18+t*.00015,rr=r*(1+(i%3)*.2);ctx.fillStyle='rgba(255,255,255,.7)';ctx.beginPath();ctx.arc(Math.cos(a)*rr,Math.sin(a)*rr,1+high*1.4,0,Math.PI*2);ctx.fill()}
+  ctx.restore();
+ }
+ function effects(t){
+  particles.forEach(p=>{p.x+=p.vx;p.y+=p.vy;p.life-=.0035;ctx.globalAlpha=clamp(p.life,0,1)*.8;ctx.fillStyle='#eef2ff';ctx.shadowColor='#dce5ff';ctx.shadowBlur=9;ctx.beginPath();ctx.arc(p.x,p.y,p.size,0,Math.PI*2);ctx.fill()});
+  ctx.globalAlpha=1;ctx.shadowBlur=0;particles=particles.filter(p=>p.life>0);
+  if(high>.35&&Math.random()<high*.035)petals.push({x:cx+(Math.random()-.5)*220,y:cy+40,vx:(Math.random()-.5)*.8,vy:.35+Math.random()*.8,rot:Math.random()*6,vr:(Math.random()-.5)*.018,life:1,size:7+Math.random()*12});
+  petals.forEach(p=>{p.x+=p.vx+Math.sin(t*.001+p.y)*.25;p.y+=p.vy;p.rot+=p.vr;p.life-=.0018;ctx.save();ctx.translate(p.x,p.y);ctx.rotate(p.rot);ctx.globalAlpha=clamp(p.life,0,1)*.48;ctx.fillStyle='rgba(235,240,255,.85)';ctx.shadowColor='#dce5ff';ctx.shadowBlur=10;ctx.beginPath();ctx.ellipse(0,0,p.size*.42,p.size,0,0,Math.PI*2);ctx.fill();ctx.restore()});
+  petals=petals.filter(p=>p.life>0&&p.y<H+30);
+ }
+ function frame(t){
+  ctx.fillStyle='#020204';ctx.fillRect(0,0,W,H);
+  if(analyser&&!audio.paused){
+   analyser.getByteFrequencyData(freq);
+   const b=avg(35,150),m=avg(150,1800),h=avg(1800,9000);
+   bass+=(b-bass)*.22;mid+=(m-mid)*.16;high+=(h-high)*.18;
+   const rise=bass-lastBass;if(rise>.035&&bass>.12)beat=Math.min(1,beat+rise*5.5);lastBass=bass;beat*=.91;
+   if(Math.random()<.12+high*.28)particle(high+beat);
+  }else{bass*=.97;mid*=.97;high*=.97;beat*=.94}
+  flower(t);effects(t);
+  for(let i=0;i<42;i++){const x=(i*137.5+t*.003*(i%2?1:-1)+W)%W,y=(i*83.7)%H;ctx.globalAlpha=.1+.13*Math.sin(t*.001+i);ctx.fillStyle='#dfe6ff';ctx.fillRect(x,y,1,1)}
+  ctx.globalAlpha=1;requestAnimationFrame(frame);
+ }
+ requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
